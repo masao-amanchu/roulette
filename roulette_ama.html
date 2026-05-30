@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Casino Roulette</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Noto+Sans+JP:wght@400;700&display=swap');
+
+:root {
+  --bg: #0c0a06;
+  --gold: #c9a84c;
+  --gold-light: #f0d080;
+  --gold-dark: #8a6a20;
+  --red: #c0392b;
+  --black: #1a1a1a;
+  --cream: #f5e6c8;
+  --text: #f0e8d0;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+html { height: -webkit-fill-available; }
+
+body {
+  background: var(--bg);
+  font-family: 'Noto Sans JP', sans-serif;
+  min-height: 100vh;
+  min-height: -webkit-fill-available;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* safe area 対応: ノッチ・Dynamic Island・ホームバー */
+  padding: calc(var(--safe-top) + 16px) 16px calc(var(--safe-bottom) + 24px);
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(201,168,76,0.12) 0%, transparent 60%),
+    radial-gradient(ellipse at 50% 100%, rgba(13,61,31,0.4) 0%, transparent 60%);
+  pointer-events: none; z-index: 0;
+}
+
+.page {
+  position: relative; z-index: 1;
+  width: 100%; max-width: 480px;
+  display: flex; flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+/* ── HEADER ── */
+header { text-align: center; padding-bottom: 4px; }
+
+.casino-name {
+  font-family: 'Cinzel', serif; font-weight: 900;
+  font-size: clamp(1.6rem, 8vw, 2.6rem);
+  color: var(--gold-light); letter-spacing: 6px;
+  text-shadow: 0 0 20px rgba(201,168,76,0.6), 0 2px 4px rgba(0,0,0,0.8);
+  line-height: 1;
+}
+
+/* ── WHEEL STAGE ── */
+.wheel-stage {
+  position: relative;
+  /* iPhoneではビューポート幅を最大限使う。余白16px×2を引いた値 */
+  width: min(440px, calc(100vw - 32px));
+  aspect-ratio: 1;
+  display: flex; align-items: center; justify-content: center;
+  /* ホイールが大きく見えるよう少しネガティブマージン */
+  margin: -4px 0;
+}
+
+.wheel-stage::before {
+  content: '';
+  position: absolute; inset: -8px; border-radius: 50%;
+  background: conic-gradient(
+    var(--gold) 0deg, var(--gold-dark) 30deg, var(--gold) 60deg,
+    var(--gold-dark) 90deg, var(--gold) 120deg, var(--gold-dark) 150deg,
+    var(--gold) 180deg, var(--gold-dark) 210deg, var(--gold) 240deg,
+    var(--gold-dark) 270deg, var(--gold) 300deg, var(--gold-dark) 330deg, var(--gold) 360deg
+  );
+  box-shadow: 0 0 40px rgba(201,168,76,0.5), 0 0 80px rgba(201,168,76,0.2);
+}
+
+.pointer {
+  position: absolute; top: -2px; left: 50%;
+  transform: translateX(-50%);
+  z-index: 20; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.8));
+}
+.pointer svg { width: 28px; height: 36px; }
+
+#wheelCanvas {
+  position: relative; z-index: 10; border-radius: 50%;
+  box-shadow:
+    0 0 0 5px #111,
+    0 0 0 9px var(--gold-dark),
+    0 0 0 13px #111,
+    0 16px 50px rgba(0,0,0,0.9);
+  display: block;
+  /* iOSでのスクロールと競合しないよう */
+  touch-action: none;
+  -webkit-user-select: none; user-select: none;
+}
+
+.hub {
+  position: absolute; z-index: 15;
+  width: 52px; height: 52px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f0d080, #8a6a20 60%, #3a2a08);
+  border: 3px solid var(--gold);
+  box-shadow: 0 0 20px rgba(201,168,76,0.6), inset 0 2px 4px rgba(255,255,255,0.3);
+  display: flex; align-items: center; justify-content: center;
+  font-family: 'Cinzel', serif; font-size: 1.1rem;
+  color: var(--gold-light); pointer-events: none;
+}
+
+/* ── RESULT ── */
+.result-display {
+  width: 100%;
+  background: linear-gradient(135deg, rgba(13,61,31,0.8), rgba(6,30,15,0.9));
+  border: 2px solid var(--gold-dark); border-radius: 14px;
+  /* iPhoneで押しやすい最低高さ */
+  padding: 14px 20px; min-height: 72px;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  box-shadow: 0 0 30px rgba(0,0,0,0.5), inset 0 1px 0 rgba(201,168,76,0.2);
+  position: relative; overflow: hidden;
+}
+.result-display::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 0%, rgba(201,168,76,0.08) 0%, transparent 70%);
+}
+.result-label {
+  font-family: 'Cinzel', serif;
+  font-size: 0.58rem; letter-spacing: 4px;
+  color: var(--gold-dark); text-transform: uppercase; margin-bottom: 4px;
+  position: relative; z-index: 1;
+}
+.result-name {
+  font-family: 'Cinzel', serif;
+  font-size: clamp(1.5rem, 6vw, 2rem);
+  font-weight: 700; color: var(--gold-light);
+  text-shadow: 0 0 20px rgba(240,208,128,0.6); letter-spacing: 2px;
+  position: relative; z-index: 1;
+}
+.result-idle {
+  color: var(--gold-dark); font-family: 'Cinzel', serif;
+  font-size: 0.8rem; letter-spacing: 3px;
+  position: relative; z-index: 1;
+}
+
+/* ── SPIN BUTTON ── */
+.btn-spin {
+  width: 100%;
+  /* iPhoneで押しやすい高さ: 最低56px */
+  padding: 17px;
+  font-family: 'Cinzel', serif;
+  font-size: 1.1rem; font-weight: 700;
+  letter-spacing: 5px; text-transform: uppercase;
+  color: var(--black);
+  background: linear-gradient(135deg, var(--gold-light) 0%, var(--gold) 50%, var(--gold-dark) 100%);
+  border: none; border-radius: 14px;
+  cursor: pointer;
+  /* iOSでのactive状態を確実にする */
+  -webkit-appearance: none; appearance: none;
+  transition: transform 0.15s, box-shadow 0.15s;
+  box-shadow: 0 4px 20px rgba(201,168,76,0.4), 0 1px 0 rgba(255,255,255,0.3) inset;
+  position: relative; overflow: hidden;
+}
+.btn-spin::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255,255,255,0.2) 0%, transparent 50%);
+  border-radius: 14px; pointer-events: none;
+}
+/* iOSではhoverが使えないのでactiveだけ */
+.btn-spin:active:not(:disabled) {
+  transform: scale(0.97);
+  box-shadow: 0 2px 10px rgba(201,168,76,0.3);
+}
+.btn-spin:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* ── MEMBERS PANEL ── */
+.panel {
+  width: 100%;
+  background: rgba(13,61,31,0.3);
+  border: 1px solid rgba(201,168,76,0.2);
+  border-radius: 14px; padding: 14px 16px;
+}
+.panel-header {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 12px;
+}
+.panel-title {
+  font-family: 'Cinzel', serif;
+  font-size: 0.58rem; letter-spacing: 4px;
+  color: var(--gold-dark); text-transform: uppercase;
+}
+.member-count {
+  font-size: 0.65rem; color: rgba(201,168,76,0.45);
+  font-family: 'Cinzel', serif; letter-spacing: 1px;
+}
+
+.members-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+
+.member-chip {
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(201,168,76,0.08);
+  border: 1px solid rgba(201,168,76,0.25);
+  border-radius: 24px;
+  /* iPhoneタップ領域: 最低44px高 */
+  padding: 8px 13px;
+  font-size: 0.88rem; color: var(--cream);
+  cursor: pointer; user-select: none;
+  /* iOSタップフィードバック */
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.12s, border-color 0.12s;
+}
+.member-chip:active { background: rgba(192,57,43,0.3); border-color: rgba(192,57,43,0.7); }
+.member-chip .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.member-chip .x { color: rgba(201,168,76,0.4); font-size: 0.7rem; margin-left: 2px; }
+
+.add-row { display: flex; gap: 8px; }
+.add-row input {
+  flex: 1; background: rgba(0,0,0,0.35);
+  border: 1px solid rgba(201,168,76,0.2); border-radius: 10px;
+  /* iOSで自動ズームを防ぐには16px以上が必要 */
+  padding: 13px 14px; color: var(--cream); font-size: 16px;
+  font-family: 'Noto Sans JP', sans-serif; outline: none;
+  -webkit-appearance: none; appearance: none;
+  transition: border-color 0.2s;
+}
+.add-row input:focus { border-color: var(--gold-dark); }
+.add-row input::placeholder { color: rgba(201,168,76,0.3); font-size: 14px; }
+.add-row input:disabled { opacity: 0.4; }
+
+.btn-add {
+  background: rgba(201,168,76,0.15);
+  border: 1px solid rgba(201,168,76,0.4);
+  color: var(--gold); border-radius: 10px;
+  /* タップ領域確保 */
+  min-width: 48px; padding: 13px 18px;
+  cursor: pointer; font-size: 1.2rem;
+  font-family: 'Cinzel', serif;
+  -webkit-appearance: none; appearance: none;
+  transition: background 0.12s;
+}
+.btn-add:active { background: rgba(201,168,76,0.35); }
+.btn-add:disabled { opacity: 0.3; cursor: not-allowed; }
+
+/* ── CONFETTI ── */
+.confetti-wrap { position: fixed; inset: 0; pointer-events: none; z-index: 999; overflow: hidden; }
+.cp { position: absolute; animation: cpFall linear forwards; }
+@keyframes cpFall { to { transform: translateY(110vh) rotate(720deg); opacity: 0; } }
+
+/* tick flash */
+.tick-flash {
+  position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+  width: 4px; height: 18px; background: var(--gold-light);
+  border-radius: 2px; opacity: 0; z-index: 25; pointer-events: none;
+}
+@keyframes tickFlash { 0% { opacity: 1; } 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <div class="casino-name">ROULETTE</div>
+  </header>
+
+  <div class="wheel-stage" id="wheelStage">
+    <div class="pointer">
+      <svg viewBox="0 0 32 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <polygon points="16,36 2,4 30,4" fill="url(#pg)" stroke="#8a6a20" stroke-width="2"/>
+        <defs>
+          <linearGradient id="pg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#f0d080"/>
+            <stop offset="100%" stop-color="#c9a84c"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    </div>
+    <canvas id="wheelCanvas"></canvas>
+    <div class="hub">✦</div>
+    <div class="tick-flash" id="tickFlash"></div>
+  </div>
+
+  <div class="result-display">
+    <div class="result-label">Result</div>
+    <div id="resultContent" class="result-idle">SPIN TO WIN</div>
+  </div>
+
+  <button class="btn-spin" id="btnSpin" onclick="spin()">SPIN</button>
+
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Participants</div>
+      <div class="member-count" id="memberCount">0 / 10</div>
+    </div>
+    <div class="members-grid" id="membersGrid"></div>
+    <div class="add-row">
+      <input type="text" id="newName"
+        placeholder="名前を追加..."
+        maxlength="10"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        enterkeyhint="done"
+        onkeydown="if(event.key==='Enter'){ addMember(); this.blur(); }">
+      <button class="btn-add" id="btnAdd" onclick="addMember()">+</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="confetti-wrap" id="confettiWrap"></div>
+
+<script>
+// ── STATE ────────────────────────────────────────────────
+const MAX_MEMBERS = 10;
+let members  = ['田中さん','佐藤さん','鈴木さん','高橋さん','渡辺さん'];
+let target   = null;
+let spinning = false;
+let currentAngle = 0;
+
+// ── CANVAS SETUP ─────────────────────────────────────────
+const canvas = document.getElementById('wheelCanvas');
+const ctx    = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const stage = document.getElementById('wheelStage');
+  // devicePixelRatio対応: Retinaで鮮明に表示
+  const dpr  = window.devicePixelRatio || 1;
+  const size = stage.offsetWidth;
+  canvas.width  = size * dpr;
+  canvas.height = size * dpr;
+  canvas.style.width  = size + 'px';
+  canvas.style.height = size + 'px';
+  ctx.scale(dpr, dpr);
+  drawWheel(currentAngle);
+}
+window.addEventListener('resize', resizeCanvas);
+
+// ── DRAW ─────────────────────────────────────────────────
+const SEG_COLORS = ['#c0392b', '#222222'];
+
+function drawWheel(angle) {
+  if (!members.length) return;
+  const size = canvas.width / (window.devicePixelRatio || 1);
+  const W  = size;
+  const cx = W / 2, cy = W / 2;
+  const R  = W / 2 - 4;
+  const n  = members.length;
+  const arc = (Math.PI * 2) / n;
+
+  ctx.clearRect(0, 0, W, W);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  for (let i = 0; i < n; i++) {
+    const sa = i * arc - Math.PI / 2;
+    const ea = sa + arc;
+
+    // セグメント
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R, sa, ea);
+    ctx.closePath();
+    ctx.fillStyle = SEG_COLORS[i % 2];
+    ctx.fill();
+
+    // 仕切り線
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R, sa, ea);
+    ctx.closePath();
+    ctx.strokeStyle = '#c9a84c';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // 外周ゴールドバンド
+    ctx.beginPath();
+    ctx.arc(0, 0, R, sa, ea);
+    ctx.strokeStyle = '#c9a84c';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+
+    // ── テキスト（バイナリサーチで自動フィット） ──
+    ctx.save();
+    const mid = sa + arc / 2;
+    ctx.rotate(mid);
+
+    const innerEdge = R * 0.18;
+    const outerEdge = R * 0.90;
+    const arcMid    = (innerEdge + outerEdge) / 2;
+    const maxRadial = outerEdge - innerEdge;
+    const arcSpan   = arc * arcMid * 0.82;
+
+    ctx.translate(arcMid, 0);
+    ctx.rotate(Math.PI / 2);
+
+    const name = members[i];
+    let lo = 6, hi = Math.min(maxRadial * 0.85, 52), bestSize = lo;
+    for (let iter = 0; iter < 12; iter++) {
+      const probe = (lo + hi) / 2;
+      ctx.font = `bold ${probe}px 'Noto Sans JP', sans-serif`;
+      const w = ctx.measureText(name).width;
+      if (w <= arcSpan) { bestSize = probe; lo = probe; }
+      else { hi = probe; }
+    }
+
+    ctx.font = `bold ${bestSize}px 'Noto Sans JP', sans-serif`;
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.9)';
+    ctx.shadowBlur = 4;
+    ctx.fillText(name, 0, 0);
+    ctx.shadowBlur = 0;
+    ctx.restore();
+  }
+
+  // 内側シャドウ
+  const grad = ctx.createRadialGradient(0, 0, R * 0.6, 0, 0, R);
+  grad.addColorStop(0, 'transparent');
+  grad.addColorStop(1, 'rgba(0,0,0,0.25)');
+  ctx.beginPath();
+  ctx.arc(0, 0, R, 0, Math.PI * 2);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ── HIT TEST ────────────────────────────────────────────
+function getSegmentAtPoint(px, py) {
+  const rect = canvas.getBoundingClientRect();
+  const cx   = rect.left + rect.width  / 2;
+  const cy   = rect.top  + rect.height / 2;
+  const R    = rect.width / 2 - 4;
+  const dx = px - cx, dy = py - cy;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist < R * 0.25 || dist > R) return -1;
+  let angle = Math.atan2(dy, dx) - currentAngle + Math.PI / 2;
+  angle = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const arc = (Math.PI * 2) / members.length;
+  return Math.floor(angle / arc);
+}
+
+// ── LONG PRESS ───────────────────────────────────────────
+const LONG_PRESS_MS = 800;
+let pressTimer = null, pressStartTime = null;
+let pressSegIdx = -1, rafId = null;
+
+const overlayCanvas = document.createElement('canvas');
+overlayCanvas.style.cssText = 'position:absolute;inset:0;border-radius:50%;z-index:12;pointer-events:none;';
+document.getElementById('wheelStage').appendChild(overlayCanvas);
+
+function resizeOverlay() {
+  const stage = document.getElementById('wheelStage');
+  overlayCanvas.width  = stage.offsetWidth;
+  overlayCanvas.height = stage.offsetHeight;
+}
+window.addEventListener('resize', resizeOverlay);
+
+function drawPressArc() {
+  const oc = overlayCanvas.getContext('2d');
+  oc.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+}
+function animatePressArc() { /* silent */ }
+
+function cancelPress() {
+  clearTimeout(pressTimer);
+  if (rafId) cancelAnimationFrame(rafId);
+  pressStartTime = null; pressSegIdx = -1;
+  drawPressArc();
+}
+
+function onPressStart(clientX, clientY) {
+  if (spinning) return;
+  const idx = getSegmentAtPoint(clientX, clientY);
+  if (idx < 0 || idx >= members.length) return;
+  pressSegIdx = idx;
+  pressStartTime = Date.now();
+  pressTimer = setTimeout(() => {
+    setTarget(members[idx]);
+    drawPressArc();
+    pressStartTime = null;
+  }, LONG_PRESS_MS);
+}
+
+canvas.addEventListener('mousedown', e => { e.preventDefault(); onPressStart(e.clientX, e.clientY); });
+canvas.addEventListener('mouseup', cancelPress);
+canvas.addEventListener('mouseleave', cancelPress);
+canvas.addEventListener('touchstart', e => {
+  e.preventDefault();
+  const t = e.touches[0];
+  onPressStart(t.clientX, t.clientY);
+}, { passive: false });
+canvas.addEventListener('touchend', cancelPress);
+canvas.addEventListener('touchcancel', cancelPress);
+
+// ── TARGET ───────────────────────────────────────────────
+function setTarget(name) { target = name; }
+function clearTarget() { target = null; }
+
+// ── SPIN ─────────────────────────────────────────────────
+function getSegmentAtAngle(angle) {
+  const n   = members.length;
+  const arc = (Math.PI * 2) / n;
+  const norm = ((-angle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+  return Math.floor(norm / arc) % n;
+}
+
+function getWinnerAngle(winnerIdx) {
+  const arc = (Math.PI * 2) / members.length;
+  return -(winnerIdx * arc + arc / 2);
+}
+
+function spin() {
+  if (spinning || members.length < 2) return;
+  spinning = true;
+
+  const btn = document.getElementById('btnSpin');
+  btn.disabled = true;
+  btn.textContent = 'SPINNING...';
+  document.getElementById('resultContent').className = 'result-idle';
+  document.getElementById('resultContent').textContent = '...';
+
+  let winnerIdx;
+  if (target !== null && members.includes(target)) {
+    winnerIdx = members.indexOf(target);
+    target = null;
+  } else {
+    winnerIdx = Math.floor(Math.random() * members.length);
+  }
+
+  const arc     = (Math.PI * 2) / members.length;
+  const jitter  = (Math.random() - 0.5) * arc * 0.5;
+  const baseAngle = getWinnerAngle(winnerIdx) + jitter;
+  const fullRotations = (8 + Math.floor(Math.random() * 6)) * Math.PI * 2;
+  let finalAngle = baseAngle;
+  while (finalAngle < currentAngle + fullRotations) finalAngle += Math.PI * 2;
+  if (finalAngle - currentAngle < fullRotations) finalAngle += Math.PI * 2;
+
+  const startAngle = currentAngle;
+  const delta      = finalAngle - startAngle;
+  const duration   = 4000 + Math.random() * 800;
+  const startTime  = performance.now();
+  function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+  let lastTick = startAngle;
+  function frame(now) {
+    const t = Math.min((now - startTime) / duration, 1);
+    currentAngle = startAngle + delta * easeOut(t);
+    drawWheel(currentAngle);
+    if (Math.abs(currentAngle - lastTick) > arc * 0.8) { flashTick(); lastTick = currentAngle; }
+    if (t < 1) { requestAnimationFrame(frame); }
+    else {
+      currentAngle = finalAngle;
+      drawWheel(currentAngle);
+      onSpinEnd(members[getSegmentAtAngle(currentAngle)]);
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function flashTick() {
+  const el = document.getElementById('tickFlash');
+  el.style.animation = 'none'; el.offsetHeight;
+  el.style.animation = 'tickFlash 0.15s ease-out forwards';
+}
+
+function onSpinEnd(winner) {
+  spinning = false;
+  const btn = document.getElementById('btnSpin');
+  btn.disabled = false; btn.textContent = 'SPIN AGAIN';
+  const rc = document.getElementById('resultContent');
+  rc.className = 'result-name'; rc.textContent = winner;
+  launchConfetti();
+}
+
+// ── MEMBERS ──────────────────────────────────────────────
+const CHIP_COLORS = ['#c0392b','#2980b9','#27ae60','#8e44ad','#e67e22','#16a085','#d35400','#2c3e50','#e74c3c','#1abc9c'];
+
+function renderMembers() {
+  const grid = document.getElementById('membersGrid');
+  grid.innerHTML = members.map((m, i) => `
+    <div class="member-chip" onclick="removeMember(${i})">
+      <span class="dot" style="background:${CHIP_COLORS[i % CHIP_COLORS.length]}"></span>
+      ${m}
+      <span class="x">✕</span>
+    </div>
+  `).join('');
+
+  const full = members.length >= MAX_MEMBERS;
+  document.getElementById('memberCount').textContent = `${members.length} / ${MAX_MEMBERS}`;
+  document.getElementById('btnAdd').disabled  = full;
+  document.getElementById('newName').disabled = full;
+  document.getElementById('newName').placeholder = full ? '最大10人です' : '名前を追加...';
+  drawWheel(currentAngle);
+}
+
+function addMember() {
+  if (members.length >= MAX_MEMBERS) return;
+  const input = document.getElementById('newName');
+  const name  = input.value.trim();
+  if (name && !members.includes(name)) {
+    members.push(name);
+    input.value = '';
+    renderMembers();
+  }
+}
+
+function removeMember(i) {
+  if (members.length <= 2) return;
+  if (target === members[i]) clearTarget();
+  members.splice(i, 1);
+  renderMembers();
+}
+
+// ── CONFETTI ─────────────────────────────────────────────
+function launchConfetti() {
+  const wrap = document.getElementById('confettiWrap');
+  const colors = ['#c9a84c','#f0d080','#c0392b','#ffffff','#27ae60','#2980b9'];
+  for (let i = 0; i < 70; i++) {
+    const el = document.createElement('div');
+    el.className = 'cp';
+    const s = 6 + Math.random() * 9;
+    el.style.cssText = `left:${Math.random()*100}%;top:-${Math.random()*30}px;
+      width:${s}px;height:${s}px;background:${colors[Math.floor(Math.random()*colors.length)]};
+      border-radius:${Math.random()>.5?'50%':'2px'};animation-duration:${1.5+Math.random()*2}s;
+      animation-delay:${Math.random()*.6}s;opacity:${.7+Math.random()*.3};
+      transform:rotate(${Math.random()*360}deg);`;
+    wrap.appendChild(el);
+  }
+  setTimeout(() => { wrap.innerHTML = ''; }, 4000);
+}
+
+// ── INIT ─────────────────────────────────────────────────
+resizeCanvas();
+resizeOverlay();
+renderMembers();
+</script>
+</body>
+</html>
